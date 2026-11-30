@@ -1,0 +1,44 @@
+name: ts-probe-abroad
+
+on:
+  workflow_dispatch:
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Join tailnet as ephemeral node
+        uses: tailscale/github-action@v4.4.0
+        with:
+          authkey: ${{ secrets.TS_AUTHKEY }}
+          hostname: probe-abroad
+          args: --accept-dns=false
+          version: latest
+
+      - name: Show runner egress and tailnet state
+        run: |
+          echo "== runner egress =="
+          curl -s https://ipinfo.io/json | jq -r '"\(.city), \(.country)  \(.org)"'
+          echo "== tailscale status =="
+          tailscale status
+          echo "== peer path =="
+          tailscale status --json | jq -r '.Peer[] | select(.HostName=="home1802") | "peer=\(.HostName) online=\(.Online) curAddr=\(.CurAddr) relay=\(.Relay)"'
+
+      - name: DERP reachability from runner
+        run: tailscale netcheck
+
+      - name: Tailscale ping to China host
+        run: tailscale ping -c 5 --timeout=10s 100.104.49.75
+
+      - name: Report chosen path without waiting for direct
+        run: tailscale ping -c 3 --until-direct=false --verbose 100.104.49.75 || true
+
+      - name: TCP 3389 reachability
+        run: |
+          if timeout 10 bash -c 'exec 3<>/dev/tcp/100.104.49.75/3389'; then
+            echo "TCP3389 OK"
+          else
+            echo "TCP3389 FAIL"
+            exit 1
+          fi
