@@ -2,6 +2,7 @@ name: ts-probe-abroad
 
 on:
   workflow_dispatch:
+  push:
 
 jobs:
   probe:
